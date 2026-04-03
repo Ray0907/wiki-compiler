@@ -1,0 +1,22 @@
+categories:
+  - Technology
+  - Science
+  - History
+  - Business
+  - Culture
+  - Research
+  - AI
+  - Tools
+backlinks:
+  min_concepts: 2
+  max_concepts: 8
+  format: "[[{concept}]]"
+output:
+  filename_pattern: "{slug}.md"
+  frontmatter_fields:
+    - title
+    - url
+    - summary
+    - categories
+    - tags
+    - date_compiled

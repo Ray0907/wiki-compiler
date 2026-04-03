@@ -1,0 +1,5 @@
+click
+httpx
+anthropic
+PyYAML
+mcp
