@@ -41,8 +41,7 @@ Claude reads all vault pages → synthesized answer
 ```bash
 git clone https://github.com/Ray0907/wiki-compiler
 cd wiki-compiler
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+uv sync
 export ANTHROPIC_API_KEY=sk-ant-...
 ```
 
@@ -50,12 +49,12 @@ export ANTHROPIC_API_KEY=sk-ant-...
 
 ```bash
 # Compile a source into your vault
-python wiki.py add https://github.com/kepano/obsidian-skills
+uv run wiki.py add https://github.com/kepano/obsidian-skills
 
 # Written: vault/agent/kepanoobsidian-skills-agent-skills-for-obsidian.md
 
 # Ask a question against everything you've compiled
-python wiki.py query "What is the Obsidian CLI used for?"
+uv run wiki.py query "What is the Obsidian CLI used for?"
 ```
 
 Then open `vault/` as an Obsidian vault — every `[[wikilink]]` in the compiled pages becomes a node in your knowledge graph.
@@ -131,7 +130,7 @@ Schema is re-read on every run — no restart needed.
 Connect to Claude Desktop, Cursor, or any MCP client:
 
 ```bash
-python mcp_server.py
+uv run mcp_server.py
 ```
 
 Two tools exposed:
@@ -160,8 +159,8 @@ Two tools exposed:
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest tests/ -v
-# 16 passed in 0.36s
+uv run pytest tests/ -v
+# 16 passed in 0.45s
 ```
 
 ---
