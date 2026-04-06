@@ -5,7 +5,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from html import unescape
 from pathlib import Path
 from typing import Any
@@ -19,6 +19,7 @@ SCHEMA_PATH = Path("schema.yaml")
 OUTPUT_DIR = Path("vault") / "agent"
 MODEL_NAME = "claude-sonnet-4-6"
 MAX_SOURCE_CHARS = 20000
+RESERVED_PAGES: frozenset[str] = frozenset({"index.md", "log.md"})
 
 
 class WikiCompilerError(Exception):
@@ -412,6 +413,15 @@ def render_markdown(*, page: CompiledPage, schema: dict[str, Any]) -> str:
 def fail(message: str) -> None:
     click.echo(f"Error: {message}")
     sys.exit(1)
+
+
+def append_log(output_dir: Path, operation: str, detail: str) -> None:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    log_path = output_dir / "log.md"
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    entry = f"{timestamp} | {operation} | {detail}\n"
+    with log_path.open("a", encoding="utf-8") as f:
+        f.write(entry)
 
 
 if __name__ == "__main__":

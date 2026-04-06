@@ -260,6 +260,26 @@ class WikiCliTests(unittest.TestCase):
                 self.assertNotEqual(result.exit_code, 0)
                 self.assertIn("ANTHROPIC_API_KEY", result.output)
 
+    def test_append_log_creates_log_file_with_entry(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            output_dir = Path(tmpdir) / "vault" / "agent"
+            wiki.append_log(output_dir, "ADD", "https://example.com → example.md")
+            log_path = output_dir / "log.md"
+            self.assertTrue(log_path.exists())
+            content = log_path.read_text(encoding="utf-8")
+            self.assertIn("ADD", content)
+            self.assertIn("https://example.com → example.md", content)
+
+    def test_append_log_appends_multiple_entries(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            output_dir = Path(tmpdir) / "vault" / "agent"
+            wiki.append_log(output_dir, "ADD", "entry one")
+            wiki.append_log(output_dir, "QUERY", "entry two")
+            content = (output_dir / "log.md").read_text(encoding="utf-8")
+            self.assertIn("ADD", content)
+            self.assertIn("QUERY", content)
+            self.assertEqual(content.count("\n"), 2)
+
 
 class McpServerTests(unittest.TestCase):
     def _import_server(self):
