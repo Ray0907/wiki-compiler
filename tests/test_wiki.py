@@ -295,6 +295,38 @@ class WikiCliTests(unittest.TestCase):
             self.assertIn("QUERY", content)
             self.assertEqual(content.count("\n"), 2)
 
+    def test_update_index_creates_index_md_organized_by_category(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            output_dir = Path(tmpdir) / "vault" / "agent"
+            output_dir.mkdir(parents=True)
+            page = output_dir / "example-article.md"
+            page.write_text(
+                "---\ntitle: Example Article\nurl: https://example.com\n"
+                "summary: A useful summary.\ncategories:\n  - AI\ntags: []\n"
+                "date_compiled: '2026-04-06'\n---\n## Summary\nA useful summary.\n",
+                encoding="utf-8",
+            )
+            wiki.update_index(output_dir)
+            index_path = output_dir / "index.md"
+            self.assertTrue(index_path.exists())
+            content = index_path.read_text(encoding="utf-8")
+            self.assertIn("## AI", content)
+            self.assertIn("Example Article", content)
+            self.assertIn("example-article.md", content)
+            self.assertIn("A useful summary.", content)
+
+    def test_load_vault_pages_excludes_reserved_pages(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            output_dir = Path(tmpdir) / "vault" / "agent"
+            output_dir.mkdir(parents=True)
+            (output_dir / "real-page.md").write_text("# Real page\n", encoding="utf-8")
+            (output_dir / "index.md").write_text("# Wiki Index\n", encoding="utf-8")
+            (output_dir / "log.md").write_text("2026-04-06 | ADD | something\n", encoding="utf-8")
+            vault_text = wiki.load_vault_pages(output_dir)
+            self.assertIn("real-page.md", vault_text)
+            self.assertNotIn("index.md", vault_text)
+            self.assertNotIn("log.md", vault_text)
+
 
 class McpServerTests(unittest.TestCase):
     def _import_server(self):

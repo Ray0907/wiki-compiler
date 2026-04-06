@@ -99,7 +99,10 @@ def add_document(*, url: str, schema: dict[str, Any], api_key: str, output_dir: 
     html = fetch_url(url)
     compiled = compile_with_claude(url=url, html=html, schema=schema, api_key=api_key)
     page = normalize_compiled_page(compiled=compiled, url=url, schema=schema)
-    return write_markdown(page=page, schema=schema, output_dir=output_dir)
+    output_path = write_markdown(page=page, schema=schema, output_dir=output_dir)
+    update_index(output_dir)
+    append_log(output_dir, "ADD", f"{url} → {output_path.name}")
+    return output_path
 
 
 def fetch_url(url: str) -> str:
@@ -199,7 +202,7 @@ def query_vault(*, question: str, api_key: str, output_dir: Path) -> str:
 
 
 def load_vault_pages(output_dir: Path) -> str:
-    pages = sorted(output_dir.glob("*.md"))
+    pages = sorted(p for p in output_dir.glob("*.md") if p.name not in RESERVED_PAGES)
     if not pages:
         raise WikiCompilerError("No pages in vault. Run wiki add <url> first.")
 
@@ -208,6 +211,32 @@ def load_vault_pages(output_dir: Path) -> str:
         content = path.read_text(encoding="utf-8")
         parts.append(f"=== {path.name} ===\n{content}\n")
     return "".join(parts)
+
+
+def update_index(output_dir: Path) -> None:
+    pages = sorted(p for p in output_dir.glob("*.md") if p.name not in RESERVED_PAGES)
+    by_category: dict[str, list[tuple[str, str, str]]] = {}
+    for page_path in pages:
+        fm = read_frontmatter(page_path)
+        if fm is None:
+            continue
+        title = str(fm.get("title", page_path.stem))
+        summary = str(fm.get("summary", ""))
+        categories: list[str] = fm.get("categories") or ["Uncategorized"]
+        for cat in categories:
+            by_category.setdefault(str(cat), []).append((title, page_path.name, summary))
+
+    lines: list[str] = [
+        "# Wiki Index\n",
+        f"\n_Last updated: {date.today().isoformat()}_\n",
+    ]
+    for cat in sorted(by_category):
+        lines.append(f"\n## {cat}\n\n")
+        for title, filename, summary in sorted(by_category[cat]):
+            lines.append(f"- [{title}]({filename}) — {summary}\n")
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "index.md").write_text("".join(lines), encoding="utf-8")
 
 
 def build_query_prompt(*, question: str, vault_text: str) -> str:
