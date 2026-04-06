@@ -470,7 +470,7 @@ class McpServerTests(unittest.TestCase):
 
         run.assert_called_once_with("stdio")
 
-    def test_server_lists_exactly_two_tools_with_expected_params(self) -> None:
+    def test_server_lists_exactly_three_tools_with_expected_params(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "test-key"}, clear=True):
                 cwd = Path.cwd()
@@ -482,7 +482,10 @@ class McpServerTests(unittest.TestCase):
                 finally:
                     os.chdir(cwd)
 
-        self.assertEqual([tool.name for tool in tool_list], ["add_document", "search_wiki"])
+        self.assertEqual(
+            [tool.name for tool in tool_list],
+            ["add_document", "search_wiki", "lint_wiki"],
+        )
         self.assertEqual(
             list(tool_list[0].inputSchema["properties"].keys()),
             ["url"],
@@ -491,6 +494,7 @@ class McpServerTests(unittest.TestCase):
             list(tool_list[1].inputSchema["properties"].keys()),
             ["query"],
         )
+        self.assertEqual(tool_list[2].inputSchema.get("properties", {}), {})
 
     @mock.patch("wiki.compile_with_claude")
     @mock.patch("wiki.fetch_url")
@@ -532,7 +536,7 @@ class McpServerTests(unittest.TestCase):
                     os.chdir(cwd)
 
         self.assertIn("Error:", self._tool_text(result))
-        self.assertEqual([tool.name for tool in tool_list], ["add_document", "search_wiki"])
+        self.assertEqual([tool.name for tool in tool_list], ["add_document", "search_wiki", "lint_wiki"])
 
     @mock.patch("anthropic.Anthropic")
     def test_search_wiki_tool_returns_answer_string(self, anthropic_client) -> None:
@@ -568,7 +572,45 @@ class McpServerTests(unittest.TestCase):
                     os.chdir(cwd)
 
         self.assertIn("vault", self._tool_text(result).lower())
-        self.assertEqual([tool.name for tool in tool_list], ["add_document", "search_wiki"])
+        self.assertEqual([tool.name for tool in tool_list], ["add_document", "search_wiki", "lint_wiki"])
+
+    @mock.patch("anthropic.Anthropic")
+    def test_lint_wiki_tool_returns_report_string(self, anthropic_client) -> None:
+        anthropic_client.return_value.messages.create.return_value = WikiCliTests()._mock_claude_text_response(
+            "No issues found."
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "test-key"}, clear=True):
+                cwd = Path.cwd()
+                try:
+                    os.chdir(tmpdir)
+                    self._write_schema(Path.cwd())
+                    self._write_vault_page(
+                        Path.cwd(),
+                        "alpha.md",
+                        "---\ntitle: Alpha\nurl: https://a.com\nsummary: A page.\n"
+                        "categories:\n  - AI\ntags: []\ndate_compiled: '2026-04-06'\n---\n# Alpha\n",
+                    )
+                    server = self._import_server().create_server()
+                    result = anyio.run(server.call_tool, "lint_wiki", {})
+                finally:
+                    os.chdir(cwd)
+
+        self.assertIn("No issues found", self._tool_text(result))
+
+    def test_lint_wiki_tool_returns_error_string_for_empty_vault(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "test-key"}, clear=True):
+                cwd = Path.cwd()
+                try:
+                    os.chdir(tmpdir)
+                    self._write_schema(Path.cwd())
+                    server = self._import_server().create_server()
+                    result = anyio.run(server.call_tool, "lint_wiki", {})
+                finally:
+                    os.chdir(cwd)
+
+        self.assertIn("Error:", self._tool_text(result))
 
 
 if __name__ == "__main__":

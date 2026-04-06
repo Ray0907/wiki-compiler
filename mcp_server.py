@@ -45,6 +45,14 @@ def create_server(*, schema: dict | None = None, api_key: str | None = None) -> 
         except wiki.WikiCompilerError as exc:
             return f"Error: {exc}"
 
+    @server.tool(structured_output=False)
+    def lint_wiki() -> str:
+        """Audit the wiki vault for contradictions, orphans, and missing cross-references."""
+        try:
+            return wiki.lint_vault(api_key=api_key, output_dir=wiki.OUTPUT_DIR)
+        except wiki.WikiCompilerError as exc:
+            return f"Error: {exc}"
+
     return server
 
 
