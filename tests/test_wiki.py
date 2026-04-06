@@ -275,6 +275,44 @@ class WikiCliTests(unittest.TestCase):
                 self.assertNotEqual(result.exit_code, 0)
                 self.assertIn("ANTHROPIC_API_KEY", result.output)
 
+    @mock.patch("anthropic.Anthropic")
+    def test_lint_prints_report_from_vault(self, anthropic_client) -> None:
+        anthropic_client.return_value.messages.create.return_value = self._mock_claude_text_response(
+            "No issues found. Wiki looks healthy."
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with self.runner.isolated_filesystem(temp_dir=tmpdir):
+                self._write_schema(Path.cwd())
+                self._write_vault_page(
+                    Path.cwd(),
+                    "alpha.md",
+                    "---\ntitle: Alpha\nurl: https://a.com\nsummary: A page.\n"
+                    "categories:\n  - AI\ntags: []\ndate_compiled: '2026-04-06'\n---\n# Alpha\n",
+                )
+                result = self.runner.invoke(
+                    wiki.cli, ["lint"], env={"ANTHROPIC_API_KEY": "test-key"}
+                )
+                self.assertEqual(result.exit_code, 0, result.output)
+                self.assertIn("No issues found", result.output)
+
+    def test_lint_empty_vault_exits_non_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with self.runner.isolated_filesystem(temp_dir=tmpdir):
+                self._write_schema(Path.cwd())
+                result = self.runner.invoke(
+                    wiki.cli, ["lint"], env={"ANTHROPIC_API_KEY": "test-key"}
+                )
+                self.assertNotEqual(result.exit_code, 0)
+                self.assertIn("vault", result.output.lower())
+
+    def test_lint_missing_api_key_exits_non_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with self.runner.isolated_filesystem(temp_dir=tmpdir):
+                self._write_schema(Path.cwd())
+                result = self.runner.invoke(wiki.cli, ["lint"], env={})
+                self.assertNotEqual(result.exit_code, 0)
+                self.assertIn("ANTHROPIC_API_KEY", result.output)
+
     def test_append_log_creates_log_file_with_entry(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             output_dir = Path(tmpdir) / "vault" / "agent"

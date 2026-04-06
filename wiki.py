@@ -73,6 +73,21 @@ def query(question: str) -> None:
     click.echo(answer)
 
 
+@cli.command()
+def lint() -> None:
+    """Audit the wiki vault for contradictions, orphans, and missing cross-references."""
+    try:
+        api_key = require_api_key()
+        report = lint_vault(api_key=api_key, output_dir=OUTPUT_DIR)
+        append_log(OUTPUT_DIR, "LINT", report.splitlines()[0][:80] if report else "complete")
+    except WikiCompilerError as exc:
+        fail(str(exc))
+    except Exception as exc:  # pragma: no cover
+        fail(f"Unexpected failure: {exc}")
+
+    click.echo(report)
+
+
 def load_schema(path: Path) -> dict[str, Any]:
     if not path.exists():
         raise WikiCompilerError(f"Failed to load schema: {path} not found")
@@ -249,6 +264,39 @@ def build_query_prompt(*, question: str, vault_text: str) -> str:
         "Vault context:\n"
         f"{vault_text}"
     )
+
+
+def build_lint_prompt(*, vault_text: str) -> str:
+    return (
+        "You are auditing a personal knowledge wiki. Review all pages and report:\n"
+        "1. Contradictions — claims in different pages that conflict with each other.\n"
+        "2. Orphan concepts — [[wikilinks]] that appear in pages but have no corresponding page.\n"
+        "3. Missing cross-references — pairs of pages covering related topics with no links between them.\n"
+        "4. Quality issues — summaries that are vague, empty, or too short to be useful.\n"
+        "Be concise and specific. Reference page filenames when reporting issues.\n"
+        "If the wiki looks healthy, say so.\n\n"
+        "Wiki vault:\n"
+        f"{vault_text}"
+    )
+
+
+def lint_vault(*, api_key: str, output_dir: Path) -> str:
+    vault_text = load_vault_pages(output_dir)
+    prompt = build_lint_prompt(vault_text=vault_text)
+
+    try:
+        from anthropic import Anthropic
+    except ImportError as exc:  # pragma: no cover
+        raise WikiCompilerError("Anthropic SDK is not installed") from exc
+
+    client = Anthropic(api_key=api_key)
+    response = client.messages.create(
+        model=MODEL_NAME,
+        max_tokens=2048,
+        temperature=0,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    return extract_text_blocks(response)
 
 
 def extract_text_from_html(html: str) -> str:
