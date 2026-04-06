@@ -250,6 +250,58 @@ class WikiCliTests(unittest.TestCase):
                     original_page,
                 )
 
+    @mock.patch("wiki.select_relevant_pages")
+    @mock.patch("anthropic.Anthropic")
+    def test_query_uses_routing_when_index_exists(self, anthropic_client, select_relevant_pages) -> None:
+        select_relevant_pages.return_value = ["alpha.md"]
+        anthropic_client.return_value.messages.create.return_value = self._mock_claude_text_response(
+            "The answer is 42."
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with self.runner.isolated_filesystem(temp_dir=tmpdir):
+                self._write_schema(Path.cwd())
+                self._write_vault_page(Path.cwd(), "alpha.md", "# Alpha\nThe answer is 42.\n")
+                self._write_vault_page(Path.cwd(), "beta.md", "# Beta\nUnrelated content.\n")
+                (Path.cwd() / "vault" / "agent" / "index.md").write_text(
+                    "# Wiki Index\n\n## AI\n\n- [Alpha](alpha.md) — The answer is 42.\n",
+                    encoding="utf-8",
+                )
+                result = self.runner.invoke(
+                    wiki.cli,
+                    ["query", "What is the answer?"],
+                    env={"ANTHROPIC_API_KEY": "test-key"},
+                )
+                self.assertEqual(result.exit_code, 0, result.output)
+                select_relevant_pages.assert_called_once()
+                call_kwargs = select_relevant_pages.call_args
+                self.assertIn("What is the answer?", str(call_kwargs))
+
+    @mock.patch("wiki.select_relevant_pages")
+    @mock.patch("anthropic.Anthropic")
+    def test_query_falls_back_to_all_pages_when_routing_returns_empty(
+        self, anthropic_client, select_relevant_pages
+    ) -> None:
+        select_relevant_pages.return_value = []
+        anthropic_client.return_value.messages.create.return_value = self._mock_claude_text_response(
+            "Some answer."
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with self.runner.isolated_filesystem(temp_dir=tmpdir):
+                self._write_schema(Path.cwd())
+                self._write_vault_page(Path.cwd(), "alpha.md", "# Alpha\nContent.\n")
+                (Path.cwd() / "vault" / "agent" / "index.md").write_text(
+                    "# Wiki Index\n", encoding="utf-8"
+                )
+                result = self.runner.invoke(
+                    wiki.cli,
+                    ["query", "Anything?"],
+                    env={"ANTHROPIC_API_KEY": "test-key"},
+                )
+                self.assertEqual(result.exit_code, 0, result.output)
+                call_args = anthropic_client.return_value.messages.create.call_args
+                prompt_content = call_args[1]["messages"][0]["content"]
+                self.assertIn("alpha.md", prompt_content)
+
     def test_query_empty_vault_exits_non_zero(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             with self.runner.isolated_filesystem(temp_dir=tmpdir):

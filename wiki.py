@@ -198,7 +198,18 @@ def build_prompt(
 
 
 def query_vault(*, question: str, api_key: str, output_dir: Path) -> str:
-    vault_text = load_vault_pages(output_dir)
+    index_path = output_dir / "index.md"
+    if index_path.exists():
+        index_text = index_path.read_text(encoding="utf-8")
+        filenames = select_relevant_pages(question=question, index_text=index_text, api_key=api_key)
+        vault_text = (
+            load_selected_vault_pages(output_dir=output_dir, filenames=filenames)
+            if filenames
+            else load_vault_pages(output_dir)
+        )
+    else:
+        vault_text = load_vault_pages(output_dir)
+
     prompt = build_query_prompt(question=question, vault_text=vault_text)
 
     try:
@@ -213,7 +224,9 @@ def query_vault(*, question: str, api_key: str, output_dir: Path) -> str:
         temperature=0,
         messages=[{"role": "user", "content": prompt}],
     )
-    return extract_text_blocks(response)
+    answer = extract_text_blocks(response)
+    append_log(output_dir, "QUERY", question[:80])
+    return answer
 
 
 def load_vault_pages(output_dir: Path) -> str:
@@ -225,6 +238,57 @@ def load_vault_pages(output_dir: Path) -> str:
     for path in pages:
         content = path.read_text(encoding="utf-8")
         parts.append(f"=== {path.name} ===\n{content}\n")
+    return "".join(parts)
+
+
+def build_routing_prompt(*, question: str, index_text: str) -> str:
+    return (
+        "You are a routing assistant. Given a wiki index and a question, "
+        "return a JSON array of the most relevant page filenames "
+        '(e.g. ["foo.md", "bar.md"]).\n'
+        "Include only filenames clearly relevant to the question. "
+        "Return at most 5 filenames. Return [] if nothing is relevant.\n"
+        'Do not include "index.md" or "log.md". Return JSON only.\n\n'
+        f"Question: {question}\n\n"
+        f"Index:\n{index_text}"
+    )
+
+
+def select_relevant_pages(*, question: str, index_text: str, api_key: str) -> list[str]:
+    try:
+        from anthropic import Anthropic
+    except ImportError as exc:  # pragma: no cover
+        raise WikiCompilerError("Anthropic SDK is not installed") from exc
+
+    prompt = build_routing_prompt(question=question, index_text=index_text)
+    client = Anthropic(api_key=api_key)
+    response = client.messages.create(
+        model=MODEL_NAME,
+        max_tokens=200,
+        temperature=0,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    raw = extract_text_blocks(response)
+    try:
+        filenames = json.loads(raw)
+        if isinstance(filenames, list):
+            return [f for f in filenames if isinstance(f, str) and f.endswith(".md")]
+    except (json.JSONDecodeError, ValueError):
+        pass
+    return []
+
+
+def load_selected_vault_pages(*, output_dir: Path, filenames: list[str]) -> str:
+    parts: list[str] = []
+    for filename in filenames:
+        if filename in RESERVED_PAGES:
+            continue
+        path = output_dir / filename
+        if path.exists():
+            content = path.read_text(encoding="utf-8")
+            parts.append(f"=== {path.name} ===\n{content}\n")
+    if not parts:
+        raise WikiCompilerError("No pages in vault. Run wiki add <url> first.")
     return "".join(parts)
 
 
