@@ -200,6 +200,21 @@ class WikiCliTests(unittest.TestCase):
                 self.assertTrue(Path("vault/agent/shared-title.md").exists())
                 self.assertTrue(Path("vault/agent/shared-title-2.md").exists())
 
+    def test_read_frontmatter_returns_dict_for_valid_page(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "page.md"
+            path.write_text("---\ntitle: Test\nurl: https://example.com\n---\n## Body\n", encoding="utf-8")
+            fm = wiki.read_frontmatter(path)
+            self.assertIsNotNone(fm)
+            self.assertEqual(fm["title"], "Test")
+            self.assertEqual(fm["url"], "https://example.com")
+
+    def test_read_frontmatter_returns_none_for_page_without_frontmatter(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "page.md"
+            path.write_text("# Just a heading\nNo frontmatter here.\n", encoding="utf-8")
+            self.assertIsNone(wiki.read_frontmatter(path))
+
     def test_query_help_shows_question_argument(self) -> None:
         result = self.runner.invoke(wiki.cli, ["query", "--help"])
 

@@ -370,19 +370,22 @@ def resolve_output_path(*, output_dir: Path, filename_pattern: str, slug: str, u
         attempt += 1
 
 
-def read_url_from_frontmatter(path: Path) -> str | None:
+def read_frontmatter(path: Path) -> dict[str, Any] | None:
     text = path.read_text(encoding="utf-8")
     if not text.startswith("---\n"):
         return None
-
     parts = text.split("---\n", 2)
     if len(parts) < 3:
         return None
+    data = yaml.safe_load(parts[1]) or {}
+    return data if isinstance(data, dict) else None
 
-    frontmatter = yaml.safe_load(parts[1]) or {}
-    if not isinstance(frontmatter, dict):
+
+def read_url_from_frontmatter(path: Path) -> str | None:
+    fm = read_frontmatter(path)
+    if fm is None:
         return None
-    url = frontmatter.get("url")
+    url = fm.get("url")
     return url if isinstance(url, str) else None
 
 
