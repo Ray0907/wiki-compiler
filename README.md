@@ -156,6 +156,14 @@ Two tools exposed:
 
 ---
 
+## Skills
+
+`skills/` holds portable agent skills compiled from sources in the same spirit as the vault — reference material written for agents rather than for people.
+
+- **[`good-taste`](skills/good-taste/)** — design-engineering taste for UI work: motion timing, easing curves, spring physics, interaction states, and a review checklist ordered by defect frequency. Ships `SKILL.md` for Claude Code and `AGENTS.md` for Codex/Cursor/others. See its [README](skills/good-taste/README.md) for install steps.
+
+---
+
 ## Tests
 
 ```bash
